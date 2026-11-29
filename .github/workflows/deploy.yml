@@ -13,6 +13,14 @@ name: Deploy
 on:
   push:
     branches: [main]
+    # 서버 이미지에 들어가지 않는 파일만 바뀐 push는 배포하지 않는다 (README·문서·학습 코드·분석 결과물).
+    # 하나라도 다른 파일이 같이 바뀌면 평소처럼 배포한다. scripts/는 server_update.sh가 있어서 제외하지 않음.
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "training/**"
+      - "outputs/**"
+      - "LICENSE"
   workflow_dispatch:  # Actions 탭에서 수동 재배포
 
 permissions:

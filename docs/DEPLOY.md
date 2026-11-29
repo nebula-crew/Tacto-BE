@@ -2,6 +2,8 @@
 
 - **PR → main**: `.github/workflows/ci.yml`이 백엔드 테스트를 돌린다. 배포는 안 한다.
 - **main에 push(머지)**: `.github/workflows/deploy.yml`이 테스트 → EC2 배포 → 배포 확인까지 한다.
+  - README(`*.md`)·`docs/`·`training/`·`outputs/`만 바뀐 push는 서버 이미지와 상관없어서 배포하지 않는다.
+    그래서 `/api/health`의 `commit`은 "마지막으로 배포된 코드 커밋"이라, 문서 커밋만큼 main보다 뒤일 수 있다.
 - **수동 재배포**: GitHub Actions 탭 → Deploy → Run workflow. 또는 서버에서 `cd ~/tactilecheck && bash scripts/server_update.sh`.
 
 ## 지금 서버가 어떤 커밋인지
