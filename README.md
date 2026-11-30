@@ -1,4 +1,4 @@
-# TactileCheck BE
+# Tacto BE
 
 ![Tacto 프로젝트 소개](docs/intro.png)
 
