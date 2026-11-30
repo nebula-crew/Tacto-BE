@@ -52,7 +52,7 @@ def run_photo_detailed(segmenter, image_bgr: np.ndarray, inspection_id: Optional
     label, _ = refine_mask(label)
     seg.class_area_px = summarize(label, PhotoKind.WIDE).class_area_px
     analysis = analyze_label(label, PhotoKind.WIDE, image_bgr, seg)
-    result = judge_photo(analysis, label)
+    result = judge_photo(analysis, label, image=image_bgr)
     classes = getattr(segmenter, "available_classes", None)
     if classes is not None and not {"crosswalk", "road"}.issubset(classes):
         result.findings.append(Finding(code="H3", verdict=Verdict.HOLD, photo=PhotoKind.WIDE,
