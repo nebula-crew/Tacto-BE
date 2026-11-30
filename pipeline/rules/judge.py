@@ -49,8 +49,9 @@ def _attach_clauses(findings: list[Finding]) -> None:
             f.clause = CLAUSES.get(f.code)
 
 
-def _c_family(wide: PhotoAnalysis, wide_label: Optional[np.ndarray], cfg: hold.HoldConfig) -> list[Finding]:
-    """C 계열 (H1·H3 검사는 호출하는 쪽에서)."""
+def _c_family(wide: PhotoAnalysis, wide_label: Optional[np.ndarray], cfg: hold.HoldConfig,
+              image: Optional[np.ndarray] = None) -> list[Finding]:
+    """C 계열 (H1·H3 검사는 호출하는 쪽에서). image가 있으면 시점 보정이 실패해도 C6를 사진 속 방향으로 판정한다."""
     findings: list[Finding] = []
     c = c_rules.check_direction_and_connection(wide, wide_label)
     findings += c
@@ -61,12 +62,15 @@ def _c_family(wide: PhotoAnalysis, wide_label: Optional[np.ndarray], cfg: hold.H
     partial = hold.check_h3_partial(wide, cfg)
     if partial:  # 횡단보도 없음: C4·C6도 볼 수 없음
         return findings + partial
-    findings += c_rules.check_c6(wide, wide_label)
     h2 = hold.check_h2(wide)
-    if h2:  # 보정 실패: 방향은 보류, 점형 유무만 라벨로 확인
-        findings += h2 + c_rules.check_c4_from_label(wide, wide_label)
+    if h2:  # 보정 실패: C6는 사진 속 방향으로(가능하면), 돌출선 방향(C4)은 보류, 점형 유무만 라벨로 확인
+        c6, decided = c_rules.check_c6_walk(wide, wide_label, image)
+        if decided:  # C6는 판정했으니 H2는 C4 돌출선 방향만 보류
+            for f in h2:
+                f.message = f.message.replace("돌출선 방향(C4)과 선형 경로 방향(C6) 판정 보류", "돌출선 방향(C4) 판정 보류")
+        findings += c6 + h2 + c_rules.check_c4_from_label(wide, wide_label)
     else:
-        findings += c_rules.check_c4(wide)
+        findings += c_rules.check_c6(wide, wide_label) + c_rules.check_c4(wide)  # 보정 성공: 보정 평면에서 정밀 판정
     return findings
 
 
@@ -74,6 +78,7 @@ def judge_photo(
     photo: PhotoAnalysis,
     label: Optional[np.ndarray],
     cfg: Optional[hold.HoldConfig] = None,
+    image: Optional[np.ndarray] = None,
 ) -> InspectionResult:
     """사진 한 장 판정. scope에 M·C 계열을 판정했는지, 왜 안 했는지 남긴다."""
     cfg = cfg or hold.HoldConfig()
@@ -87,7 +92,7 @@ def judge_photo(
 
     c_on = hold.has_class(photo, "crosswalk", cfg) or hold.has_class(photo, "road", cfg)
     if c_on:
-        findings += _c_family(photo, label, cfg)
+        findings += _c_family(photo, label, cfg, image)
         scope["C"] = "판정"
     else:
         scope["C"] = "해당 없음 (횡단보도·차도가 보이지 않음)"

@@ -441,3 +441,46 @@ def check_c4(wide: PhotoAnalysis, cfg: Optional[C4Config] = None) -> list[Findin
         findings.append(Finding(code="H2", verdict=Verdict.HOLD, photo=PhotoKind.WIDE,
                                 message="진입부 선형 돌출선 방향을 확인할 수 없습니다"))
     return findings
+
+
+@dataclass
+class C6WalkConfig:
+    max_dev_deg: float = 25.0  # 블록 안내 방향과 진행 방향의 허용 각도 차 (사진 속 각도. 실제 사진 24장으로 정함)
+
+
+def check_c6_walk(wide: PhotoAnalysis, label: Optional[np.ndarray], image_bgr: Optional[np.ndarray],
+                  cfg: Optional[C6WalkConfig] = None) -> tuple[list[Finding], bool]:
+    """C6 (시점 보정 없이): 사진 속 진행 방향(흰 줄 끝라인·줄 간격·다수결)과 진입 선형 블록 방향(돌출선 우선)을 비교.
+
+    반환: (판정 목록, 진행 방향을 정했는가). 진행 방향을 못 정하면 ([], False) → H2가 C6도 보류한다.
+    진입 선형 줄이 없으면(점형만 등) C6 대상이 아니라 ([], True).
+    자세한 방법은 pipeline/walk_direction.py.
+    """
+    from ..walk_direction import adiff, block_direction, estimate_walk
+
+    if label is None or image_bgr is None:
+        return [], False
+    cfg = cfg or C6WalkConfig()
+    geo = estimate_walk(image_bgr, label)
+    if not geo.ok:
+        return [], False
+    bd = block_direction(image_bgr, label, wide.path, geo.stripe_angle)
+    if bd is None:
+        return [], True
+    W = label.shape[1]
+    if geo.mode == "B" and abs(bd.tip[0] - W / 2) / W > 0.25:
+        return [], False  # 흰 줄 수직(B)은 원근 보정이 없어 블록이 사진 가운데 근처일 때만 믿는다
+    dev = adiff(bd.angle, geo.angle_at(bd.tip))
+    how = {"ridge": "돌출선 무늬", "strip": "블록 줄 모양", "centerline": "블록 중심선"}[bd.source]
+    conf = {"A2": 0.6, "A1": 0.55, "B": 0.5}[geo.mode] * (1.0 if bd.source == "ridge" else 0.85)
+    loc = Point(x=float(bd.tip[0]), y=float(bd.tip[1]))
+    if dev > cfg.max_dev_deg:
+        return [Finding(
+            code="C6", verdict=Verdict.SUSPECTED, photo=PhotoKind.WIDE,
+            message=f"선형 블록이 안내하는 방향과 횡단보도 진행 방향이 약 {dev:.0f}° 다른 것으로 보여요. "
+                    f"(시점 보정 없이 {how}·횡단보도 흰 줄로 비교)",
+            location=loc, clause=CLAUSES["C6"], suggestion=SUGGESTIONS["C6"], confidence=round(conf, 2),
+        )], True
+    return [Finding(code="C6", verdict=Verdict.NORMAL, photo=PhotoKind.WIDE,
+                    message=f"선형 블록이 횡단보도 진행 방향으로 안내함 (차이 약 {dev:.0f}°, {how} 기준)",
+                    location=loc, confidence=round(conf, 2))], True
